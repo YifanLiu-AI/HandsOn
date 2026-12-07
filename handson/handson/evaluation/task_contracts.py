@@ -16,9 +16,10 @@ def configure(task, paper_variant=None):
     # The paper worker clears every source-prefixed variable before applying
     # the recorded controls. Clearing only known contract keys leaves optional
     # solver, IK and scene overrides active when they were absent in the run.
-    # Runtime paths and per-trial overrides are installed by the caller next.
+    # Preserve the physical renderer selection, which is host routing rather than task control.
+    # Other runtime paths and per-trial overrides are installed by the caller next.
     for key in list(os.environ):
-        if key.startswith('HANDSON_'):
+        if key.startswith('HANDSON_') and key != 'HANDSON_ISAACSIM_RENDERER_GPU':
             del os.environ[key]
     if contract is not None:
         os.environ.update(contract['control_environment'])
