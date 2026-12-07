@@ -19,7 +19,7 @@ model_args=(--checkpoint "$CKPT" --normalization "$NORM" --tokenizer "$TOKENIZER
   --port 38427 --record-replay --metadata-output "$RUN/policy.json"
 ~~~
 
-用 HandsOn 仿真环境执行。为训练和留出各选一组不同的 task/seed，建议每个回合使用独立输出目录。
+用 HandsOn 仿真环境执行。G4 需要将 `TMPDIR` 指向当前用户可写的目录，并沿用节点配置的 `LD_LIBRARY_PATH`，以便 IsaacLab 写日志和加载渲染库。为训练和留出各选一组不同的 task/seed，每个回合使用独立输出目录。
 
 ~~~bash
 PYTHONPATH="$PWD/handson" "$SIM_PYTHON" -m handson.evaluation \
