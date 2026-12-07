@@ -8,7 +8,10 @@ import openpi.models.pi0_config as pi0_config
 import openpi.training.optimizer as _optimizer
 import openpi.training.weight_loaders as weight_loaders
 
-with open("config.yaml") as f:
+config_path = Path("config.yaml")
+if not config_path.is_file():
+    config_path = Path(__file__).resolve().parents[3] / "config.yaml"
+with config_path.open() as f:
     config = yaml.safe_load(f)
 
 WANDB_ENABLED = config["wandb_enabled"]

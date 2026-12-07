@@ -120,6 +120,7 @@ def run(env, job, output, number, seed, capture):
     tick0 = physics_tick(env)
     policy, videos = PolicyClient(cfg, folder), None
     executed, frame_steps, returned, reason = 0, [0], None, None
+    gi_replay = None
     write_new(folder/'PROTOCOL.json', dict(**spec, cadence=schedule.receipt(),
         seed=seed, prompt=cfg['prompt'], native_time_limit=original_limit,
         evaluated_time_limit=env._time_limit, evaluation_budget=budget,
@@ -132,13 +133,19 @@ def run(env, job, output, number, seed, capture):
     try:
         before = time.monotonic(); metadata = policy.start()
         timing['policy_start'] += time.monotonic()-before
+        if metadata and "replan_steps" in metadata:
+            require(metadata["replan_steps"] == horizon, "GI policy requires the server's replan length")
+        if metadata and metadata.get("gi_record_replay"):
+            from .gi_replay import GIReplay
+            gi_replay = GIReplay(folder, job["task"], seed, cfg["prompt"])
         videos = Videos(folder, frames, fps=1/(env._control_dt*schedule.stride), ffmpeg=cfg['ffmpeg'])
         before = time.monotonic(); videos.write(frames); timing['video'] += time.monotonic()-before
         with (folder/'steps.jsonl').open('x') as events:
             for request_index in range(math.ceil(bound/horizon)):
                 state, measured = live_state(env)
                 before = time.monotonic()
-                actions = policy.predict(state, history.views(frames, request_index), request_index, policy_seed+request_index)
+                views = history.views(frames, request_index)
+                actions = policy.predict(state, views, request_index, policy_seed+request_index)
                 timing['inference'] += time.monotonic()-before
                 for action_index, action in enumerate(actions):
                     tick = physics_tick(env); before = time.monotonic()
@@ -177,6 +184,8 @@ def run(env, job, output, number, seed, capture):
                         timing['video'] += time.monotonic()-before; frame_steps.append(executed)
                     if reason or executed == bound:
                         break
+                if gi_replay is not None:
+                    gi_replay.record(state, views, actions, executed)
                 events.flush()
                 print(json.dumps(dict(task=job['task'],steps=executed,seconds=time.monotonic()-start,
                     succeed=returned['info'].get('succeed'),stop=reason)),flush=True)
@@ -207,6 +216,8 @@ def run(env, job, output, number, seed, capture):
             physics_backend=spec.get('physics_backend', 'physx'),
             paper_physics_protocol=spec.get('paper_physics_protocol', True),
             protocol='handson_native_eef52', full_alignment_accepted=False)
+        if gi_replay is not None:
+            gi_replay.finish(result)
         write_new(folder/'RESULT.json',result)
         return result
     finally:
